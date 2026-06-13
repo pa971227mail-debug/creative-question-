@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>창의적 질문놀이</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Confetti (폭죽 효과) 라이브러리 -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <!-- 화면 캡처 및 PDF 저장을 위한 라이브러리 추가 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <style>
+        /* 폰트 설정 */
+        @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+        body { font-family: 'Jua', sans-serif; }
+
+        /* 3D 카드 뒤집기 애니메이션을 위한 커스텀 CSS */
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        
+        /* 스크롤바 숨김 */
+        ::-webkit-scrollbar { display: none; }
+        
+        /* 단어 텍스트 최적화 */
+        .word-text {
+            word-break: keep-all;
+            line-height: 1.3;
+        }
+
+        /* 입체 버튼 공통 스타일 */
+        .scamper-btn {
+            box-shadow: 2px 6px 10px rgba(0,0,0,0.15), inset 0px 4px 6px rgba(255,255,255,0.4);
+            text-shadow: 1px 1px 2px rgba(255,255,255,0.5);
+        }
+
+        /* 캡처 시 레이아웃 정리를 위한 임시 클래스 */
+        .pdf-capture-mode {
+            background-color: white !important;
+            border: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            padding: 20px !important;
+        }
+    </style>
+</head>
+<body class="bg-indigo-950 h-screen w-screen flex items-center justify-center p-2 md:p-6 overflow-hidden select-none">
+
+    <!-- 16:9 메인 컨테이너 (이 영역이 아닌 내부 영역만 캡처하도록 변경) -->
+    <div class="aspect-video w-full max-w-[1920px] max-h-full bg-[#FFFDF6] rounded-[32px] shadow-2xl p-4 md:p-6 flex flex-col border-[8px] border-[#FFE9A3] relative">
+        
+        <!-- 헤더 -->
+        <header id="ui-header" class="flex justify-between items-center mb-4 z-10 h-[10%] transition-opacity duration-200">
+            <div class="bg-yellow-100 px-4 py-2 rounded-2xl border-2 border-yellow-300 shadow-sm flex items-center gap-2 text-lg md:text-xl">
+                <span class="text-amber-800">💡 예시 불러오기:</span>
+                <select id="preset-select" onchange="loadPreset()" class="bg-white rounded-xl px-3 py-1 cursor-pointer text-amber-900 border border-yellow-200 outline-none focus:ring-2 focus:ring-yellow-400">
+                    <option value="pig">아기 돼지 삼형제</option>
+                    <option value="sunmoon">해와 달이 된 오누이</option>
+                    <option value="heungbu">흥부와 놀부</option>
+                    <option value="turtle">토끼와 거북이</option>
+                    <option value="snowwhite">백설공주</option>
+                    <option value="pinocchio">피노키오</option>
+                    <option value="jack">잭과 콩나무</option>
+                    <option value="cinderella">신데렐라</option>
+                    <option value="ant">개미와 베짱이</option>
+                    <option value="mermaid">인어공주</option>
+                    <option value="custom">✏️ 직접 입력</option>
+                </select>
+            </div>
+            <div class="flex items-center gap-3">
+                <h1 class="text-3xl md:text-4xl text-black font-bold drop-shadow-sm">창의적 질문놀이</h1>
+                <button onclick="openManual()" class="w-8 h-8 md:w-10 md:h-10 bg-indigo-500 hover:bg-indigo-400 text-white rounded-full flex items-center justify-center text-xl md:text-2xl font-bold shadow-md transition-transform active:scale-95 z-20" title="사용설명서 보기">?</button>
+            </div>
+        </header>
+
+        <!-- 놀이 영역 (왼쪽 표지 + 오른쪽 SCAMPER 카드) -> 이 영역만 깔끔하게 캡처! -->
+        <main id="capture-area" class="flex-1 flex gap-6 md:gap-8 min-h-0 h-[65%] z-10 p-2 rounded-2xl transition-all duration-300">
+            
+            <!-- 왼쪽 책 표지 영역 -->
+            <div id="book-cover-container" class="w-[35%] flex flex-col items-center justify-center bg-white border-[12px] border-[#92C9C8] relative transition hover:bg-slate-50 cursor-pointer overflow-hidden group shadow-inner rounded-2xl">
+                <input type="file" id="image-upload" accept="image/*" class="absolute inset-0 opacity-0 cursor-pointer z-20" onchange="previewImage(event)">
+                
+                <div id="upload-text" class="text-black text-center flex flex-col items-center gap-3 group-hover:scale-105 transition-transform z-10 pointer-events-none">
+                    <span class="text-2xl md:text-3xl leading-snug font-bold text-gray-800">
+                        책표지 또는<br>사물그림<br>업로드
+                    </span>
+                </div>
+                
+                <img id="book-cover" class="hidden absolute inset-0 w-full h-full object-contain p-2 z-10 pointer-events-none">
+                
+                <div id="reupload-hint" class="hidden absolute inset-0 bg-black/40 text-white flex items-center justify-center text-xl opacity-0 group-hover:opacity-100 transition-opacity z-20 pointer-events-none">
+                    클릭해서 바꾸기
+                </div>
+            </div>
+
+            <!-- 오른쪽 SCAMPER 카드 영역 (4열 2행) -->
+            <div class="flex-1 grid grid-cols-4 grid-rows-2 gap-4 md:gap-5" id="cards-container">
+                <!-- JavaScript를 통해 8개의 카드가 생성됩니다 -->
+            </div>
+            
+        </main>
+
+        <!-- 하단 입력 및 조작 영역 -->
+        <footer id="ui-footer" class="h-[20%] flex gap-3 md:gap-4 mt-6 z-20 items-stretch pb-2 relative transition-opacity duration-200">
+            <div id="input-container" class="flex-grow bg-white border-4 border-gray-800 rounded-2xl p-3 md:p-4 transition-all duration-300 relative z-30">
+                <textarea id="word-input" class="w-full h-full bg-transparent text-lg md:text-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-0 resize-none leading-relaxed block pr-14" placeholder="카드 뒷면에 들어갈 질문을 적어주세요."></textarea>
+                
+                <!-- 마이크 버튼 -->
+                <button id="mic-btn" onclick="toggleSpeechRecognition()" class="absolute bottom-3 right-3 bg-indigo-100 hover:bg-indigo-200 text-indigo-600 p-2 md:p-3 rounded-full shadow-md transition-all active:scale-95 flex items-center justify-center z-40" title="음성 입력 (크롬/엣지 브라우저 권장)">
+                    <svg id="mic-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+                    </svg>
+                    <span id="mic-ping" class="absolute hidden flex h-4 w-4 top-0 right-0 -mt-1 -mr-1">
+                      <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                      <span class="relative inline-flex rounded-full h-4 w-4 bg-red-500"></span>
+                    </span>
+                </button>
+            </div>
+            
+            <!-- 버튼들을 세로로 배치 -->
+            <div class="flex flex-col gap-2 w-[110px] md:w-[140px] shrink-0 justify-center z-30">
+                <button onclick="startGame()" class="w-full py-2 md:py-3 bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-white text-base md:text-xl rounded-xl shadow-[0_4px_0_#059669] active:shadow-none active:translate-y-[4px] transition-all font-bold">
+                    적용하기
+                </button>
+                <button onclick="clearAndRestart()" class="w-full py-2 md:py-3 bg-gray-400 hover:bg-gray-300 active:bg-gray-500 text-white text-base md:text-xl rounded-xl shadow-[0_4px_0_#4b5563] active:shadow-none active:translate-y-[4px] transition-all font-bold">
+                    다시하기
+                </button>
+            </div>
+        </footer>
+
+        <!-- 사용설명서 모달 -->
+        <div id="manual-modal" class="hidden absolute inset-0 bg-black/60 z-50 flex items-center justify-center p-4 rounded-[24px]">
+            <div class="bg-white rounded-3xl p-6 md:p-8 max-w-2xl w-full shadow-2xl relative border-4 border-indigo-200">
+                <button onclick="closeManual()" class="absolute top-3 right-4 text-gray-400 hover:text-gray-700 text-3xl font-bold">&times;</button>
+                <h2 class="text-2xl md:text-3xl text-indigo-900 font-bold mb-4 flex items-center gap-2">
+                    <span>📖</span> 창의적 질문놀이 사용설명서
+                </h2>
+                <div class="text-lg md:text-xl text-gray-700 space-y-3 leading-relaxed word-text">
+                    <p><strong>1. 질문 연습하기:</strong> 상단의 <strong>'예시 불러오기'</strong>를 통해 준비된 동화로 연습해 보세요. 이후 <strong>'✏️ 직접 입력'</strong>을 추천합니다!</p>
+                    <p><strong>2. 책 표지 올리기:</strong> 왼쪽 빈 공간을 클릭하여 동화책 표지나 사물 사진을 올려주세요.</p>
+                    <p><strong>3. 질문 준비하기:</strong> '적용하기'를 누르기 전, <strong>카드를 누르고</strong> 아래 텍스트 창에 질문을 적거나 마이크로 말해주세요.</p>
+                    <p><strong>4. 컴퓨터에 PDF 저장:</strong> 질문을 다 적고 오른쪽 아래 <strong>'저장' 카드</strong>를 누르면, 깔끔한 <strong>학습지용 PDF 문서</strong>로 내 컴퓨터에 바로 저장됩니다!</p>
+                    <p><strong>5. 카드 뒤집기:</strong> <strong>'적용하기'</strong>를 누르면 카드가 엎어집니다. 아이들과 함께 뒤집으며 창의적으로 대답해 보세요!</p>
+                </div>
+                <div class="mt-6 text-center">
+                    <button onclick="closeManual()" class="px-8 py-2 md:py-3 bg-indigo-500 hover:bg-indigo-400 text-white text-xl md:text-2xl rounded-xl shadow-[0_4px_0_#4f46e5] active:shadow-none active:translate-y-[4px] transition-all font-bold">확인했어요!</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 커스텀 알림창 모달 (alert 대체용) -->
+        <div id="custom-alert" class="hidden absolute inset-0 bg-black/40 z-50 flex items-center justify-center p-4 rounded-[24px] backdrop-blur-sm transition-opacity">
+            <div class="bg-white rounded-3xl p-6 md:p-8 max-w-sm w-full shadow-2xl relative border-4 border-indigo-200 text-center animate-[bounce_0.3s_ease-out]">
+                <div id="alert-icon" class="text-5xl mb-4">🔔</div>
+                <h2 id="alert-title" class="text-2xl font-bold text-indigo-900 mb-2">알림</h2>
+                <p id="alert-msg" class="text-lg text-gray-700 leading-relaxed mb-6 word-text">메시지 내용</p>
+                <button onclick="closeAlert()" class="px-8 py-2 bg-indigo-500 hover:bg-indigo-400 text-white text-xl rounded-xl shadow-[0_4px_0_#4f46e5] active:shadow-none active:translate-y-[4px] transition-all font-bold">확인</button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const TOTAL_CARDS = 7;
+        let flippedCount = 0;
+        let isPlaying = false; 
+        let selectedCardIndex = -1;
+        let recognition = null;
+        let isRecording = false;
+
+        function showAlert(msg, icon = "🔔", title = "알림") {
+            document.getElementById('alert-icon').innerText = icon;
+            document.getElementById('alert-title').innerText = title;
+            document.getElementById('alert-msg').innerHTML = msg;
+            document.getElementById('custom-alert').classList.remove('hidden');
+        }
+
+        function closeAlert() {
+            document.getElementById('custom-alert').classList.add('hidden');
+        }
+
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'ko-KR';
+
+            recognition.onstart = function() {
+                isRecording = true;
+                const micBtn = document.getElementById('mic-btn');
+                const micPing = document.getElementById('mic-ping');
+                if (micPing) micPing.classList.remove('hidden');
+                if (micBtn) {
+                    micBtn.classList.remove('bg-indigo-100', 'text-indigo-600');
+                    micBtn.classList.add('bg-red-100', 'text-red-600');
+                }
+            };
+
+            recognition.onresult = function(event) {
+                let finalTranscript = '';
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) finalTranscript += event.results[i][0].transcript;
+                }
+                
+                if (finalTranscript && !isPlaying && selectedCardIndex !== -1) {
+                    const inputField = document.getElementById('word-input');
+                    const cards = document.querySelectorAll('#cards-container .word-text');
+                    const currentVal = inputField.value.trim();
+                    const newText = currentVal ? currentVal + " " + finalTranscript : finalTranscript;
+                    inputField.value = newText;
+                    cards[selectedCardIndex].innerText = newText;
+                }
+            };
+
+            recognition.onerror = function(event) {
+                if (event.error === 'no-speech') {
+                    console.log("음성 감지 안됨");
+                } else if (event.error === 'audio-capture') {
+                    showAlert("마이크를 찾을 수 없습니다. 연결을 확인해주세요.", "🎙️", "마이크 오류");
+                } else if (event.error === 'not-allowed') {
+                    showAlert("마이크 접근이 거부되었습니다.<br><br><span class='text-sm text-red-500'>(※ 현재 환경은 브라우저 보안상 마이크가 차단됩니다. 안전한 깃허브나 네틀리파이에 배포 후 사용해주세요!)</span>", "🚫", "권한 거부됨");
+                }
+                if (isRecording && recognition) recognition.stop();
+            };
+
+            recognition.onend = function() {
+                isRecording = false;
+                const micBtn = document.getElementById('mic-btn');
+                const micPing = document.getElementById('mic-ping');
+                if (micPing) micPing.classList.add('hidden');
+                if (micBtn) {
+                    micBtn.classList.remove('bg-red-100', 'text-red-600');
+                    micBtn.classList.add('bg-indigo-100', 'text-indigo-600');
+                }
+            };
+        }
+
+        function toggleSpeechRecognition() {
+            if (!recognition) {
+                showAlert("현재 브라우저에서는 마이크 기능을 지원하지 않습니다.", "🎤", "지원 안내");
+                return;
+            }
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                if (!isPlaying && selectedCardIndex !== -1) {
+                    try { recognition.start(); } 
+                    catch (e) { showAlert("보안 정책으로 인해 마이크를 켤 수 없습니다.", "🚫", "실행 오류"); }
+                } else {
+                    showAlert("마이크로 입력할 카드를 위에서 먼저 선택해주세요!", "☝️", "카드 선택");
+                }
+            }
+        }
+
+        const scamperData = [
+            { title: "바꾸기", bg: "bg-gradient-to-br from-blue-300 to-blue-500", border: "border-blue-200" },
+            { title: "합하기", bg: "bg-gradient-to-br from-pink-300 to-pink-500", border: "border-pink-200" },
+            { title: "응용<br>하기", bg: "bg-gradient-to-br from-purple-300 to-purple-400", border: "border-purple-200" },
+            { title: "수정<br>하기", bg: "bg-gradient-to-br from-orange-200 to-orange-400", border: "border-orange-200" },
+            { title: "변경<br>하기", bg: "bg-gradient-to-br from-green-200 to-green-400", border: "border-green-200" },
+            { title: "제거<br>하기", bg: "bg-gradient-to-br from-gray-200 to-gray-300", border: "border-gray-100" },
+            { title: "반전<br>하기", bg: "bg-gradient-to-br from-sky-200 to-sky-400", border: "border-sky-200" }
+        ];
+        
+        const presets = {
+            pig: ["늑대를 다른 동물로 바꾼다면?", "돼지와 늑대가 힘을 합친다면?", "벽돌집을 다른 용도로 응용한다면?", "첫째 돼지의 성격을 용감하게 수정한다면?", "집의 크기를 엄청 크게 변경한다면?", "늑대가 바람 부는 능력을 제거한다면?", "돼지가 늑대를 쫓아간다면 반전?"],
+            sunmoon: ["호랑이를 착한 동물로 바꾼다면?", "오누이가 합체해서 싸운다면?", "동앗줄을 그네로 응용한다면?", "호랑이의 목소리를 귀엽게 수정한다면?", "수수밭의 색깔을 파란색으로 변경한다면?", "어머니가 호랑이에게 안 잡혔다는 설정으로 제거한다면?", "호랑이가 하늘로 올라가고 오누이가 떨어진다면?"],
+            heungbu: ["제비를 다른 동물로 바꾼다면?", "흥부와 놀부가 힘을 합쳐 농사를 짓는다면?", "박 타는 톱을 악기로 응용한다면?", "놀부의 성격을 나누기 좋아하는 성격으로 수정한다면?", "박에서 나오는 보물을 장난감으로 변경한다면?", "놀부의 욕심을 제거한다면 어떻게 될까?", "흥부가 부자이고 놀부가 가난했다면?"],
+            turtle: ["거북이를 다른 동물로 바꾼다면?", "토끼와 거북이가 합체해서 달린다면?", "거북이의 등딱지를 썰매로 응용한다면?", "경주하는 곳을 육지가 아닌 바다로 수정한다면?", "달리기 시합의 규칙을 재미있게 변경한다면?", "토끼가 낮잠 자는 중간 이야기를 제거한다면?", "거북이가 자고 토끼가 끝까지 걸어갔다면?"],
+            snowwhite: ["말하는 거울을 스마트폰으로 바꾼다면?", "일곱 난쟁이가 힘을 합쳐 마녀를 물리친다면?", "독사과를 요술 사과로 응용한다면?", "백설공주가 스스로를 지킬 수 있게 수정한다면?", "난쟁이들의 직업을 다른 직업으로 변경한다면?", "마녀가 공주를 질투하는 마음을 제거한다면?", "마녀가 사과를 먹고 착해진다면 반전?"],
+            pinocchio: ["거짓말할 때 코 대신 귀가 커지게 바꾼다면?", "피노키오와 귀뚜라미가 합체한다면?", "피노키오의 긴 코를 피리처럼 응용한다면?", "고래 뱃속을 재미있는 놀이공원으로 수정한다면?", "나무 인형이 아닌 멋진 로봇으로 변경한다면?", "피노키오를 유혹하는 나쁜 친구들을 제거한다면?", "제페토 할아버지가 나무 인형이 되었다면?"],
+            jack: ["요술 콩을 다른 씨앗으로 바꾼다면?", "잭과 거인이 힘을 합쳐 요리를 한다면?", "황금알 낳는 거위를 알람시계로 응용한다면?", "거인의 크기를 아주 작게 수정한다면?", "하늘 위 성을 우주선으로 변경한다면?", "거인이 잭을 쫓아오는 무서운 장면을 제거한다면?", "거인이 콩나무를 타고 잭의 집으로 놀러온다면?"],
+            cinderella: ["유리구두를 편안한 운동화로 바꾼다면?", "호박 마차와 생쥐들이 멋진 자동차로 합체한다면?", "요정의 마법 지팡이를 요리 도구로 응용한다면?", "마법이 풀리는 시간을 낮 12시로 수정한다면?", "신데렐라의 드레스를 무지개색으로 변경한다면?", "새언니들이 괴롭히는 장면을 제거한다면?", "왕자님이 구두를 잃어버리고 신데렐라가 찾아준다면?"],
+            ant: ["베짱이를 다른 곤충으로 바꾼다면?", "개미와 베짱이가 합쳐서 멋진 밴드를 만든다면?", "베짱이의 악기를 청소기로 응용한다면?", "계절을 추운 겨울에서 더운 여름으로 수정한다면?", "개미가 모은 음식을 달콤한 아이스크림으로 변경한다면?", "베짱이가 굶주리는 장면을 제거한다면?", "개미가 놀고 베짱이가 열심히 일했다면 반전?"],
+            mermaid: ["물거품이 되는 대신 예쁜 새로 변하게 바꾼다면?", "인어공주와 바다 친구들이 힘을 합쳐 노래한다면?", "마녀의 약을 바다를 깨끗하게 만드는 약으로 응용한다면?", "인어공주가 목소리를 잃지 않게 이야기를 수정한다면?", "왕자님이 사는 곳을 바닷속 궁전으로 변경한다면?", "바다 마녀의 나쁜 마음을 제거한다면?", "왕자님이 인어가 되어 바다로 내려온다면 반전?"]
+        };
+
+        function createCards() {
+            const container = document.getElementById('cards-container');
+            container.innerHTML = ''; 
+            
+            scamperData.forEach((data, i) => {
+                let watermarkText = data.title ? data.title.replace('<br>', '') : '';
+                let frontFaceHtml = `
+                    <div class="absolute inset-0 ${data.bg} rounded-3xl md:rounded-[2.5rem] backface-hidden flex items-center justify-center text-black text-base md:text-xl lg:text-2xl font-bold scamper-btn border-t-2 ${data.border} text-center leading-tight p-2 z-10 pointer-events-none transition-opacity duration-300">
+                        ${data.title}
+                    </div>
+                `;
+                
+                container.innerHTML += `
+                    <div class="perspective-1000 cursor-pointer w-full h-full rounded-[2.5rem] relative z-20" onclick="flipCard(this, ${i})">
+                        <div class="relative w-full h-full transition-transform duration-500 transform-style-3d">
+                            ${frontFaceHtml}
+                            <div class="absolute inset-0 bg-white border-[4px] md:border-[6px] border-indigo-200 rounded-3xl md:rounded-[2.5rem] rotate-y-180 backface-hidden flex items-center justify-center p-2 md:p-4 text-center shadow-lg z-10 pointer-events-none overflow-hidden transition-transform duration-300 pdf-backface">
+                                <div class="absolute inset-0 flex items-center justify-center z-0 opacity-10 select-none">
+                                    <span class="text-sm md:text-lg lg:text-xl font-black text-indigo-900 tracking-widest">${watermarkText}</span>
+                                </div>
+                                <span class="word-text text-sm md:text-lg lg:text-xl text-indigo-900 font-bold relative z-10"></span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            // 8번째 칸: 저장하기 고정 버튼 (아이디 추가)
+            container.innerHTML += `
+                <div id="save-card" class="relative w-full h-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 transition-all duration-200 z-20" onclick="exportToPDF()">
+                    <div class="absolute inset-0 bg-pink-400 rounded-[2.5rem] flex items-center justify-center scamper-btn shadow-lg border-2 border-pink-300 p-3 md:p-4 transition-opacity duration-300">
+                        <div class="w-full h-full bg-yellow-300 rounded-[2rem] border-4 border-yellow-200 shadow-inner flex items-center justify-center">
+                            <span class="text-black text-xl md:text-3xl lg:text-4xl font-black leading-tight">저장</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function exportToPDF() {
+            // PDF 렌더링 중 알림 표시
+            showAlert("질문 카드와 책 표지만 모아서<br>깔끔한 학습지(PDF)로 굽고 있습니다...<br>잠시만 기다려주세요! 📸", "⏳", "PDF 생성 중");
+            
+            setTimeout(async () => {
+                try {
+                    // 이제 16:9 전체 컨테이너가 아니라, 표지+카드가 있는 "main" 영역만 선택합니다!
+                    const captureElement = document.getElementById('capture-area');
+                    
+                    // 1. 캡처를 위한 깔끔한 임시 스타일 적용 (하얀 배경)
+                    captureElement.classList.add('pdf-capture-mode');
+                    const bookCover = document.getElementById('book-cover-container');
+                    if(bookCover) bookCover.style.borderWidth = '4px'; // 테두리 얇게 조정
+
+                    // 2. 저장 버튼 숨기기
+                    const saveCard = document.getElementById('save-card');
+                    if(saveCard) saveCard.style.opacity = '0';
+
+                    // 3. 모든 카드를 강제로 '뒷면(질문)' 평면으로 고정
+                    const cards = document.querySelectorAll('.perspective-1000');
+                    cards.forEach(card => {
+                        const inner = card.querySelector('.transform-style-3d');
+                        if(inner) {
+                            const front = inner.children[0];
+                            const back = inner.children[1];
+                            
+                            // 원래 뒤집혀 있었는지 기억
+                            card.dataset.wasFlipped = inner.classList.contains('rotate-y-180') ? 'true' : 'false';
+                            
+                            // 애니메이션 제거
+                            inner.style.transition = 'none';
+                            
+                            // 앞면 숨기고 뒷면의 3D 회전 속성을 제거하여 똑바로 보이게 함
+                            if(front) front.style.opacity = '0';
+                            if(back) back.classList.remove('rotate-y-180');
+                            inner.classList.remove('rotate-y-180');
+                            
+                            // 카드 테두리 부드럽게 조정 (입체감 제거)
+                            if(back) {
+                                back.style.borderWidth = '2px';
+                                back.style.boxShadow = 'none';
+                            }
+                        }
+                    });
+
+                    // 브라우저가 변경된 평면 CSS를 반영할 수 있게 대기
+                    await new Promise(resolve => setTimeout(resolve, 200));
+
+                    // 4. 캡처 실행 (해상도를 높여서 텍스트가 선명하게 나오게 설정)
+                    const canvas = await html2canvas(captureElement, {
+                        scale: 3, 
+                        useCORS: true, 
+                        backgroundColor: "#ffffff", // 완전한 백색 배경
+                        logging: false
+                    });
+                    
+                    const imgData = canvas.toDataURL('image/png');
+                    
+                    // 5. 캡처된 비율에 딱 맞는 PDF 생성
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF({
+                        orientation: 'landscape',
+                        unit: 'px',
+                        format: [canvas.width, canvas.height]
+                    });
+                    
+                    pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+                    pdf.save('창의적_질문놀이_학습지.pdf');
+                    
+                    // 6. 캡처 완료 후 화면 원상복구
+                    captureElement.classList.remove('pdf-capture-mode');
+                    if(bookCover) bookCover.style.borderWidth = '12px';
+                    if(saveCard) saveCard.style.opacity = '1';
+
+                    cards.forEach(card => {
+                        const inner = card.querySelector('.transform-style-3d');
+                        if(inner) {
+                            const front = inner.children[0];
+                            const back = inner.children[1];
+                            
+                            // 앞뒷면 속성 원래대로 복구
+                            if(front) front.style.opacity = '1';
+                            if(back) {
+                                back.classList.add('rotate-y-180');
+                                back.style.borderWidth = '';
+                                back.style.boxShadow = '';
+                            }
+                            
+                            // 원래 뒤집혀 있던 카드만 다시 뒤집기
+                            if (card.dataset.wasFlipped === 'true') {
+                                inner.classList.add('rotate-y-180');
+                            }
+                            
+                            // 부드러운 애니메이션 복구
+                            setTimeout(() => {
+                                inner.style.transition = 'transform 0.5s';
+                            }, 50);
+                        }
+                    });
+
+                    closeAlert();
+                    setTimeout(() => {
+                        showAlert("내 컴퓨터에 질문 학습지(PDF)가<br>성공적으로 저장되었습니다! 🎉<br><span class='text-sm text-gray-500'>(다운로드 폴더를 확인해주세요)</span>", "💾", "저장 완료");
+                    }, 300);
+
+                } catch (error) {
+                    console.error("PDF 생성 에러:", error);
+                    closeAlert();
+                    
+                    // 에러 발생 시에도 UI 원상복구
+                    const captureElement = document.getElementById('capture-area');
+                    captureElement.classList.remove('pdf-capture-mode');
+                    const bookCover = document.getElementById('book-cover-container');
+                    if(bookCover) bookCover.style.borderWidth = '12px';
+                    const saveCard = document.getElementById('save-card');
+                    if(saveCard) saveCard.style.opacity = '1';
+
+                    setTimeout(() => {
+                        showAlert("PDF 저장 중 오류가 발생했습니다.<br>브라우저 환경을 확인해주세요.", "❌", "저장 실패");
+                    }, 300);
+                }
+            }, 100);
+        }
+
+        function loadPreset() {
+            const val = document.getElementById('preset-select').value;
+            const inputField = document.getElementById('word-input');
+            
+            isPlaying = false;
+            selectedCardIndex = -1;
+            document.querySelectorAll('.perspective-1000').forEach(el => {
+                el.classList.remove('ring-4', 'ring-emerald-400', 'scale-105');
+            });
+            
+            if(val === 'custom') {
+                inputField.value = "";
+                inputField.placeholder = "☝️ 질문을 적을 카드를 위에서 먼저 선택해주세요!";
+                inputField.readOnly = true; 
+                document.querySelectorAll('#cards-container .word-text').forEach(card => card.innerText = "");
+                document.querySelectorAll('.transform-style-3d').forEach(el => el.classList.remove('rotate-y-180'));
+                return;
+            }
+
+            inputField.value = "";
+            inputField.placeholder = "카드 뒷면에 들어갈 7개의 질문이 세팅되었습니다.";
+            inputField.readOnly = true; 
+            
+            const words = presets[val];
+            const cards = document.querySelectorAll('#cards-container .word-text');
+            words.forEach((w, i) => { if(cards[i]) cards[i].innerHTML = w; });
+            
+            resetGame();
+        }
+
+        function startGame() {
+            if (isRecording && recognition) recognition.stop();
+            
+            const inputField = document.getElementById('word-input');
+            const cards = document.querySelectorAll('#cards-container .word-text');
+            
+            cards.forEach(card => {
+                if (!card.innerText.trim()) card.innerText = "질문을 입력해주세요";
+            });
+            
+            isPlaying = true; 
+            selectedCardIndex = -1;
+            document.querySelectorAll('.perspective-1000').forEach(el => el.classList.remove('ring-4', 'ring-emerald-400', 'scale-105'));
+
+            inputField.value = "";
+            inputField.placeholder = "놀이가 시작되었습니다! 아이들과 함께 카드를 터치하여 뒤집어보세요 ✨";
+            inputField.readOnly = true;
+            
+            resetGame();
+            fireConfetti();
+        }
+
+        function resetGame() {
+            document.querySelectorAll('.transform-style-3d').forEach(el => el.classList.remove('rotate-y-180'));
+            flippedCount = 0;
+        }
+
+        function clearAndRestart() {
+            if (isRecording && recognition) recognition.stop();
+            resetGame(); 
+            
+            isPlaying = false;
+            selectedCardIndex = -1;
+            document.querySelectorAll('.perspective-1000').forEach(el => el.classList.remove('ring-4', 'ring-emerald-400', 'scale-105'));
+            
+            document.getElementById('preset-select').value = 'custom';
+            document.querySelectorAll('#cards-container .word-text').forEach(card => card.innerText = "");
+            
+            const inputField = document.getElementById('word-input');
+            inputField.value = "";
+            inputField.placeholder = "☝️ 질문을 적을 카드를 위에서 먼저 선택해주세요!";
+            inputField.readOnly = true;
+        }
+
+        function flipCard(element, index) {
+            const innerCard = element.querySelector('.transform-style-3d');
+            
+            if (!isPlaying) {
+                document.querySelectorAll('.perspective-1000').forEach(el => el.classList.remove('ring-4', 'ring-emerald-400', 'scale-105'));
+                element.classList.add('ring-4', 'ring-emerald-400', 'scale-105', 'transition-all');
+                
+                selectedCardIndex = index;
+                if (!innerCard.classList.contains('rotate-y-180')) innerCard.classList.add('rotate-y-180');
+
+                const cards = document.querySelectorAll('#cards-container .word-text');
+                const cardText = cards[index].innerText;
+                const inputField = document.getElementById('word-input');
+                const title = scamperData[index].title ? scamperData[index].title.replace('<br>', '') : '';
+
+                inputField.readOnly = false; 
+                inputField.value = (cardText === "질문을 입력해주세요" || cardText === "") ? "" : cardText;
+                inputField.placeholder = `[${title}] 카드에 들어갈 질문을 자유롭게 적어주세요!`;
+                inputField.focus();
+            } 
+            else {
+                if (!innerCard.classList.contains('rotate-y-180')) {
+                    innerCard.classList.add('rotate-y-180');
+                    flippedCount++;
+                    if (flippedCount === TOTAL_CARDS) setTimeout(() => fireConfetti(true), 400); 
+                } else {
+                    innerCard.classList.remove('rotate-y-180');
+                    flippedCount--;
+                }
+            }
+        }
+
+        function previewImage(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = document.getElementById('book-cover');
+                img.src = event.target.result;
+                img.classList.remove('hidden');
+                
+                document.getElementById('upload-text').classList.add('hidden');
+                document.getElementById('reupload-hint').classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function fireConfetti(isBig = false) {
+            if (typeof confetti !== 'function') return;
+
+            if (isBig) {
+                var duration = 3 * 1000;
+                var end = Date.now() + duration;
+                (function frame() {
+                    confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#ff9a9e', '#fecfef'] });
+                    confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#a1c4fd', '#c2e9fb'] });
+                    if (Date.now() < end) requestAnimationFrame(frame);
+                }());
+            } else {
+                confetti({ particleCount: 80, spread: 60, origin: { y: 0.7 }, colors: ['#4ade80', '#60a5fa', '#f472b6', '#fbbf24'] });
+            }
+        }
+
+        window.onload = () => {
+            createCards();
+            loadPreset();
+
+            document.getElementById('word-input').addEventListener('input', function(e) {
+                if (!isPlaying && selectedCardIndex !== -1) {
+                    const cards = document.querySelectorAll('#cards-container .word-text');
+                    cards[selectedCardIndex].innerText = e.target.value;
+                }
+            });
+        };
+
+        function openManual() { document.getElementById('manual-modal').classList.remove('hidden'); }
+        function closeManual() { document.getElementById('manual-modal').classList.add('hidden'); }
+    </script>
+</body>
+</html>
